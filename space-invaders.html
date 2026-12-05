@@ -11,6 +11,7 @@ canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edge
 #touch-controls { display: none; position: fixed; bottom: 10px; left: 0; right: 0; padding: 0 10px; justify-content: space-between; z-index: 10; }
 #touch-controls button { font-size: 28px; padding: 12px 24px; background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); color: #0f0; border-radius: 8px; -webkit-user-select: none; user-select: none; }
 #touch-controls .group { display: flex; gap: 10px; }
+#btn-pause, #btn-info { font-size: 18px !important; padding: 10px 16px !important; }
 @media (pointer: coarse) { #touch-controls { display: flex; } }
 </style>
 </head>
@@ -18,7 +19,7 @@ canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edge
 <canvas id="game"></canvas>
 <div id="touch-controls">
 <div class="group"><button id="btn-left">◀</button><button id="btn-right">▶</button></div>
-<button id="btn-fire">FIRE</button>
+<div class="group"><button id="btn-info">ℹ</button><button id="btn-pause">⏸</button><button id="btn-fire">FIRE</button></div>
 </div>
 <script>
 // ==================== SETUP ====================
@@ -299,28 +300,32 @@ document.addEventListener('keyup', e => { keys[e.code] = false; });
 const btnLeft = document.getElementById('btn-left');
 const btnRight = document.getElementById('btn-right');
 const btnFire = document.getElementById('btn-fire');
+const btnPause = document.getElementById('btn-pause');
+const btnInfo = document.getElementById('btn-info');
 
 btnLeft.addEventListener('touchstart', e => { e.preventDefault(); keys['ArrowLeft'] = true; });
 btnLeft.addEventListener('touchend', e => { e.preventDefault(); keys['ArrowLeft'] = false; });
 btnRight.addEventListener('touchstart', e => { e.preventDefault(); keys['ArrowRight'] = true; });
 btnRight.addEventListener('touchend', e => { e.preventDefault(); keys['ArrowRight'] = false; });
-btnFire.addEventListener('touchstart', e => { e.preventDefault(); keys['Space'] = true; if (state !== 'playing') startGame(); });
+btnFire.addEventListener('touchstart', e => { e.preventDefault(); keys['Space'] = true; if (state !== 'playing' && state !== 'paused') startGame(); });
 btnFire.addEventListener('touchend', e => { e.preventDefault(); keys['Space'] = false; });
 
-// Pause button for touch (double-tap fire)
-let lastTap = 0;
-btnFire.addEventListener('touchstart', e => {
-  const now = Date.now();
-  if (now - lastTap < 300) {
-    if (state === 'playing') state = 'paused';
-    else if (state === 'paused') state = 'playing';
-  }
-  lastTap = now;
+// Pause button
+btnPause.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (state === 'playing') state = 'paused';
+  else if (state === 'paused') state = 'playing';
+});
+
+// Info button (toggles difficulty info on menu)
+btnInfo.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (state === 'menu') showDifficultyInfo = !showDifficultyInfo;
 });
 
 // Tap on canvas to start
 canvas.addEventListener('touchstart', e => {
-  if (state !== 'playing') startGame();
+  if (state !== 'playing' && state !== 'paused') startGame();
 });
 
 // ==================== GAME LOGIC ====================
