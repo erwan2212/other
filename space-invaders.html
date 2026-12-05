@@ -216,7 +216,8 @@ SPRITES.ufo = makeSprite([
 ], '#ff00ff');
 
 // ==================== GAME STATE ====================
-let state = 'menu'; // menu, playing, gameover, victory
+let state = 'menu'; // menu, paused, playing, gameover, victory
+let showDifficultyInfo = false;
 let score = 0, lives = 3, level = 1;
 let playerX, playerY, playerSpeed = 5;
 let bullets = [], enemyBullets = [];
@@ -283,6 +284,13 @@ document.addEventListener('keydown', e => {
       startGame();
     }
   }
+  if (e.code === 'KeyP') {
+    if (state === 'playing') { state = 'paused'; }
+    else if (state === 'paused') { state = 'playing'; }
+  }
+  if (e.code === 'KeyI') {
+    showDifficultyInfo = !showDifficultyInfo;
+  }
   if (e.code === 'Space') e.preventDefault();
 });
 document.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -298,6 +306,17 @@ btnRight.addEventListener('touchstart', e => { e.preventDefault(); keys['ArrowRi
 btnRight.addEventListener('touchend', e => { e.preventDefault(); keys['ArrowRight'] = false; });
 btnFire.addEventListener('touchstart', e => { e.preventDefault(); keys['Space'] = true; if (state !== 'playing') startGame(); });
 btnFire.addEventListener('touchend', e => { e.preventDefault(); keys['Space'] = false; });
+
+// Pause button for touch (double-tap fire)
+let lastTap = 0;
+btnFire.addEventListener('touchstart', e => {
+  const now = Date.now();
+  if (now - lastTap < 300) {
+    if (state === 'playing') state = 'paused';
+    else if (state === 'paused') state = 'playing';
+  }
+  lastTap = now;
+});
 
 // Tap on canvas to start
 canvas.addEventListener('touchstart', e => {
@@ -447,6 +466,11 @@ function render() {
     return;
   }
 
+  if (state === 'paused') {
+    drawPaused();
+    return;
+  }
+
   // Draw player
   if (lives > 0) {
     ctx.drawImage(SPRITES.player, playerX, playerY);
@@ -511,15 +535,58 @@ function drawMenu() {
   ctx.fillStyle = '#ffffff';
   ctx.fillText('← → : MOVE', W / 2, H / 2);
   ctx.fillText('SPACE : SHOOT', W / 2, H / 2 + 35);
+  ctx.fillText('P : PAUSE', W / 2, H / 2 + 70);
+  ctx.fillText('I : INFO', W / 2, H / 2 + 105);
 
   ctx.fillStyle = '#ffaa00';
   ctx.font = '24px monospace';
-  ctx.fillText('PRESS ENTER TO START', W / 2, H * 0.7);
+  ctx.fillText('PRESS ENTER TO START', W / 2, H * 0.82);
 
   // Draw sample aliens
-  ctx.drawImage(SPRITES.alienA[0], W / 2 - 120, H * 0.78);
-  ctx.drawImage(SPRITES.alienB[0], W / 2 - 20, H * 0.78);
-  ctx.drawImage(SPRITES.alienC[0], W / 2 + 80, H * 0.78);
+  ctx.drawImage(SPRITES.alienA[0], W / 2 - 120, H * 0.88);
+  ctx.drawImage(SPRITES.alienB[0], W / 2 - 20, H * 0.88);
+  ctx.drawImage(SPRITES.alienC[0], W / 2 + 80, H * 0.88);
+
+  // Difficulty info overlay (shown when pressing I)
+  if (showDifficultyInfo) {
+    ctx.fillStyle = 'rgba(0,0,0,0.88)';
+    ctx.fillRect(60, 80, W - 120, H - 160);
+    ctx.strokeStyle = '#00ff41';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(60, 80, W - 120, H - 160);
+
+    ctx.fillStyle = '#ffaa00';
+    ctx.font = 'bold 28px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('DIFFICULTY INFO', W / 2, 130);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '16px monospace';
+    let y = 175;
+    ctx.fillText('The difficulty increases with each level :', W / 2, y);
+    y += 38;
+    ctx.fillText('• Enemies move faster at each new level', W / 2, y);
+    y += 30;
+    ctx.fillText('• Enemy bullets travel faster', W / 2, y);
+    y += 30;
+    ctx.fillText('• Enemies shoot more frequently', W / 2, y);
+    y += 30;
+    ctx.fillText('• Enemies also speed up as their numbers dwindle', W / 2, y);
+    y += 38;
+    ctx.fillStyle = '#888888';
+    ctx.fillText('Press I to close this panel', W / 2, y);
+  }
+}
+
+function drawPaused() {
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 48px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('PAUSED', W / 2, H / 2);
+  ctx.font = '20px monospace';
+  ctx.fillText('Press P to resume', W / 2, H / 2 + 40);
 }
 
 function drawGameOver() {
@@ -556,7 +623,9 @@ function drawVictory() {
 function gameLoop(time) {
   const dt = time - lastTime;
   lastTime = time;
-  update(dt);
+  if (state !== 'paused') {
+    update(dt);
+  }
   render();
   requestAnimationFrame(gameLoop);
 }
