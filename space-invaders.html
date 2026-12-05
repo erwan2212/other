@@ -11,15 +11,20 @@ canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edge
 #touch-controls { display: none; position: fixed; bottom: 10px; left: 0; right: 0; padding: 0 10px; justify-content: space-between; z-index: 10; }
 #touch-controls button { font-size: 28px; padding: 12px 24px; background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); color: #0f0; border-radius: 8px; -webkit-user-select: none; user-select: none; }
 #touch-controls .group { display: flex; gap: 10px; }
-#btn-pause, #btn-info { font-size: 18px !important; padding: 10px 16px !important; }
-@media (pointer: coarse) { #touch-controls { display: flex; } }
+#btn-pause { font-size: 18px !important; padding: 10px 16px !important; }
+#menu-touch-controls { display: none; position: fixed; top: 10px; right: 10px; z-index: 10; }
+#menu-touch-controls button { font-size: 18px; padding: 10px 16px; background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); color: #ffaa00; border-radius: 8px; -webkit-user-select: none; user-select: none; }
+@media (pointer: coarse) { #touch-controls { display: flex; } #menu-touch-controls { display: block; } }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="touch-controls">
 <div class="group"><button id="btn-left">◀</button><button id="btn-right">▶</button></div>
-<div class="group"><button id="btn-info">ℹ</button><button id="btn-pause">⏸</button><button id="btn-fire">FIRE</button></div>
+<div class="group"><button id="btn-pause">⏸</button><button id="btn-fire">FIRE</button></div>
+</div>
+<div id="menu-touch-controls" style="display:none;">
+<button id="btn-menu-info">ℹ INFO</button>
 </div>
 <script>
 // ==================== SETUP ====================
@@ -286,8 +291,8 @@ document.addEventListener('keydown', e => {
     }
   }
   if (e.code === 'KeyP') {
-    if (state === 'playing') { state = 'paused'; }
-    else if (state === 'paused') { state = 'playing'; }
+    if (state === 'playing') { state = 'paused'; btnPause.textContent = '▶'; }
+    else if (state === 'paused') { state = 'playing'; btnPause.textContent = '⏸'; }
   }
   if (e.code === 'KeyI') {
     showDifficultyInfo = !showDifficultyInfo;
@@ -301,31 +306,33 @@ const btnLeft = document.getElementById('btn-left');
 const btnRight = document.getElementById('btn-right');
 const btnFire = document.getElementById('btn-fire');
 const btnPause = document.getElementById('btn-pause');
-const btnInfo = document.getElementById('btn-info');
+const btnMenuInfo = document.getElementById('btn-menu-info');
 
 btnLeft.addEventListener('touchstart', e => { e.preventDefault(); keys['ArrowLeft'] = true; });
 btnLeft.addEventListener('touchend', e => { e.preventDefault(); keys['ArrowLeft'] = false; });
 btnRight.addEventListener('touchstart', e => { e.preventDefault(); keys['ArrowRight'] = true; });
 btnRight.addEventListener('touchend', e => { e.preventDefault(); keys['ArrowRight'] = false; });
+
+// FIRE button - only shoots, never pauses
 btnFire.addEventListener('touchstart', e => { e.preventDefault(); keys['Space'] = true; if (state !== 'playing' && state !== 'paused') startGame(); });
 btnFire.addEventListener('touchend', e => { e.preventDefault(); keys['Space'] = false; });
 
-// Pause button
+// Pause button (in-game only)
 btnPause.addEventListener('touchstart', e => {
   e.preventDefault();
-  if (state === 'playing') state = 'paused';
-  else if (state === 'paused') state = 'playing';
+  if (state === 'playing') { state = 'paused'; btnPause.textContent = '▶'; }
+  else if (state === 'paused') { state = 'playing'; btnPause.textContent = '⏸'; }
 });
 
-// Info button (toggles difficulty info on menu)
-btnInfo.addEventListener('touchstart', e => {
+// Info button on menu screen
+btnMenuInfo.addEventListener('touchstart', e => {
   e.preventDefault();
-  if (state === 'menu') showDifficultyInfo = !showDifficultyInfo;
+  showDifficultyInfo = !showDifficultyInfo;
 });
 
-// Tap on canvas to start
+// Tap on canvas to start/restart
 canvas.addEventListener('touchstart', e => {
-  if (state !== 'playing' && state !== 'paused') startGame();
+  if (state === 'menu' || state === 'gameover' || state === 'victory') startGame();
 });
 
 // ==================== GAME LOGIC ====================
