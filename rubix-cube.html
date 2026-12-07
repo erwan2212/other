@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Rubik's Cube — 3D Animation</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; font-family: 'Segoe UI', system-ui, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  .hud {
+    position: fixed; top: 16px; left: 16px; z-index: 10;
+    color: #e6edf3; user-select: none;
+    background: rgba(13, 17, 23, 0.72);
+    border: 1px solid rgba(230, 237, 243, 0.12);
+    border-radius: 14px; padding: 14px 16px;
+    backdrop-filter: blur(8px);
+    max-width: min(360px, calc(100vw - 32px));
+  }
+  .hud h1 { margin: 0 0 4px; font-size: 18px; letter-spacing: 0.4px; }
+  .hud h1 .dot { color: #58a6ff; }
+  .hud p.sub { margin: 0 0 10px; font-size: 12px; color: #9da7b2; line-height: 1.45; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn {
+    appearance: none; border: 1px solid rgba(230,237,243,0.18);
+    background: rgba(230,237,243,0.07); color: #e6edf3;
+    font-size: 12px; padding: 7px 12px; border-radius: 9px; cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  .btn:hover { background: rgba(230,237,243,0.16); }
+  .btn:active { transform: scale(0.96); }
+  .btn.primary { background: #1f6feb; border-color: #1f6feb; }
+  .btn.primary:hover { background: #2f7bf0; }
+  .zoom-group { display: flex; gap: 6px; }
+  .hint {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 10; font-size: 11px; color: #8b949e; pointer-events: none;
+    background: rgba(13,17,23,0.6); padding: 6px 12px; border-radius: 999px;
+    border: 1px solid rgba(230,237,243,0.08);
+    white-space: nowrap;
+  }
+  @media (max-width: 560px) {
+    .hud { top: 10px; left: 10px; padding: 10px 12px; }
+    .hud p.sub { font-size: 11px; }
+    .hint { display: none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="hud">
+  <h1>Rubik's Cube <span class="dot">·</span> 3D</h1>
+  <p class="sub">Layers animate automatically. Drag to orbit — scroll, pinch, or use the zoom buttons to zoom in and out.</p>
+  <div class="controls">
+    <button class="btn primary" id="btnPlay">Pause animation</button>
+    <div class="zoom-group">
+      <button class="btn" id="btnZoomIn" title="Zoom in">+ Zoom in</button>
+      <button class="btn" id="btnZoomOut" title="Zoom out">− Zoom out</button>
+    </div>
+    <button class="btn" id="btnReset">Reset view</button>
+    <button class="btn" id="btnAuto">Auto-rotate: On</button>
+  </div>
+</div>
+<div class="hint">🖱 scroll / pinch = zoom &nbsp;·&nbsp; drag = orbit &nbsp;·&nbsp; right-drag = pan</div>
+
+<script>
+window.__errors = [];
+window.addEventListener('error', e => window.__errors.push(String(e.message)));
+window.addEventListener('unhandledrejection', e => window.__errors.push(String(e.reason)));
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- scene setup ----------
+const container = document.getElementById('app');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1117);
+scene.fog = new THREE.Fog(0x0d1117, 14, 30);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(5.2, 4.6, 5.2);
+const cameraStart = camera.position.clone();
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enableZoom = true;          // mouse wheel / pinch zoom
+controls.zoomSpeed = 0.9;
+controls.minDistance = 3.2;          // zoom-in limit
+controls.maxDistance = 16;           // zoom-out limit
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.9;
+controls.target.set(0, 0, 0);
+
+// ---------- lights ----------
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(6, 9, 5);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.left = -6; key.shadow.camera.right = 6;
+key.shadow.camera.top = 6;   key.shadow.camera.bottom = -6;
+key.shadow.camera.far = 30;
+key.shadow.bias = -0.0005;
+scene.add(key);
+
+const rim = new THREE.DirectionalLight(0x58a6ff, 0.9);
+rim.position.set(-7, -3, -6);
+scene.add(rim);
+
+const fill = new THREE.PointLight(0xffd7a8, 12, 25, 2);
+fill.position.set(-4, 5, 6);
+scene.add(fill);
+
+// ground shadow catcher
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(9, 48),
+  new THREE.ShadowMaterial({ opacity: 0.35 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -2.6;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------- cube ----------
+const CELL = 1.05;        // spacing between cubies
+const SIZE = 1.0;         // cubie size
+const BLACK = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.55, metalness: 0.15 });
+
+// face colors (Western scheme): +Y white, -Y yellow, +Z green, -Z blue, +X red, -X orange
+const faceColors = {
+  '+x': 0xe23b3b, '-x': 0xff8c1a,
+  '+y': 0xf5f5f2, '-y': 0xf7e03a,
+  '+z': 0x2fa14f, '-z': 0x2b6fd4,
+};
+const colorMat = {};
+for (const key in faceColors) {
+  colorMat[key] = new THREE.MeshStandardMaterial({ color: faceColors[key], roughness: 0.35, metalness: 0.05, emissive: faceColors[key], emissiveIntensity: 0.22 });
+}
+
+function cubieMaterial(x, y, z) {
+  // BoxGeometry material order: +x, -x, +y, -y, +z, -z
+  return [
+    x > 0 ? colorMat['+x'] : x < 0 ? colorMat['-x'] : BLACK,
+    x < 0 ? colorMat['-x'] : x > 0 ? colorMat['+x'] : BLACK,
+    y > 0 ? colorMat['+y'] : y < 0 ? colorMat['-y'] : BLACK,
+    y < 0 ? colorMat['-y'] : y > 0 ? colorMat['+y'] : BLACK,
+    z > 0 ? colorMat['+z'] : z < 0 ? colorMat['-z'] : BLACK,
+    z < 0 ? colorMat['-z'] : z > 0 ? colorMat['+z'] : BLACK,
+  ];
+}
+
+const geometry = new THREE.BoxGeometry(SIZE, SIZE, SIZE);
+const cubies = [];           // { mesh, grid: {x,y,z} }
+const pivot = new THREE.Group();
+scene.add(pivot);
+
+for (let x = -1; x <= 1; x++)
+  for (let y = -1; y <= 1; y++)
+    for (let z = -1; z <= 1; z++) {
+      const mesh = new THREE.Mesh(geometry, cubieMaterial(x, y, z));
+      mesh.position.set(x * CELL, y * CELL, z * CELL);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      pivot.add(mesh);
+      cubies.push({ mesh, grid: { x, y, z } });
+    }
+const cubeRoot = pivot;
+
+// ---------- animation ----------
+// moves: axis ('x'|'y'|'z'), layer (-1|0|1 along axis), direction (+1|-1 = quarter-turn)
+const moveSequence = [
+  { axis: 'y', layer: 1,  dir: 1 },
+  { axis: 'x', layer: 1,  dir: -1 },
+  { axis: 'y', layer: 1,  dir: -1 },
+  { axis: 'x', layer: 1,  dir: 1 },
+  { axis: 'z', layer: 1,  dir: 1 },
+  { axis: 'x', layer: -1, dir: 1 },
+  { axis: 'z', layer: -1, dir: -1 },
+  { axis: 'y', layer: -1, dir: 1 },
+  { axis: 'z', layer: 1,  dir: -1 },
+  { axis: 'x', layer: 1,  dir: 1 },
+  { axis: 'y', layer: 1,  dir: 1 },
+  { axis: 'z', layer: -1, dir: 1 },
+];
+
+const MOVE_DURATION = 0.55;
+const PAUSE_BETWEEN = 0.16;
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+let moveIndex = 0;
+let moveAnim = null;
+let pauseTimer = 0;
+let playing = true;
+
+function startMove(move) {
+  const { axis, layer, dir } = move;
+  const axisVec = new THREE.Vector3(
+    axis === 'x' ? 1 : 0,
+    axis === 'y' ? 1 : 0,
+    axis === 'z' ? 1 : 0
+  );
+  // select layer cubies
+  const layerMeshes = cubies
+    .filter(c => c.grid[axis] === layer)
+    .map(c => c.mesh);
+
+  // rotate each selected mesh + position around the world axis through origin
+  const angle = dir * (Math.PI / 2);
+  const startPositions = new Map();
+  const startQuats = new Map();
+  for (const mesh of layerMeshes) {
+    startPositions.set(mesh, mesh.position.clone());
+    startQuats.set(mesh, mesh.quaternion.clone());
+  }
+  moveAnim = { axis, layer, dir, angle, startPositions, startQuats, t: 0, layerMeshes };
+}
+
+function finishMove() {
+  const { axis, angle, layerMeshes } = moveAnim;
+  for (const mesh of layerMeshes) {
+    // update grid coords after 90° rotation
+    const newPos = mesh.position.clone().round();
+    mesh.position.copy(newPos.multiplyScalar(CELL));
+    const entry = cubies.find(c => c.mesh === mesh);
+    entry.grid = {
+      x: Math.round(mesh.position.x / CELL),
+      y: Math.round(mesh.position.y / CELL),
+      z: Math.round(mesh.position.z / CELL),
+    };
+  }
+  // snap rotations to nearest 90° (avoid float drift)
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  for (const mesh of layerMeshes) {
+    e.setFromQuaternion(mesh.quaternion, 'XYZ');
+    e.set(
+      Math.round(e.x / (Math.PI / 2)) * (Math.PI / 2),
+      Math.round(e.y / (Math.PI / 2)) * (Math.PI / 2),
+      Math.round(e.z / (Math.PI / 2)) * (Math.PI / 2)
+    );
+    mesh.quaternion.setFromEuler(e);
+  }
+  moveAnim = null;
+  pauseTimer = PAUSE_BETWEEN;
+  moveIndex = (moveIndex + 1) % moveSequence.length;
+}
+
+function updateAnimation(dt) {
+  if (!playing) return;
+  if (moveAnim) {
+    moveAnim.t += dt / MOVE_DURATION;
+    const t = Math.min(moveAnim.t, 1);
+    const eased = easeInOutCubic(t);
+    const ang = eased * moveAnim.angle;
+    const axisVec = new THREE.Vector3(
+      moveAnim.axis === 'x' ? 1 : 0,
+      moveAnim.axis === 'y' ? 1 : 0,
+      moveAnim.axis === 'z' ? 1 : 0
+    );
+    for (const mesh of moveAnim.layerMeshes) {
+      mesh.position.copy(moveAnim.startPositions.get(mesh)).applyAxisAngle(axisVec, ang);
+      mesh.quaternion.copy(moveAnim.startQuats.get(mesh)).premultiply(
+        new THREE.Quaternion().setFromAxisAngle(axisVec, ang)
+      );
+    }
+    if (t >= 1) finishMove();
+  } else {
+    pauseTimer -= dt;
+    if (pauseTimer <= 0) startMove(moveSequence[moveIndex]);
+  }
+}
+
+// ---------- zoom helpers ----------
+function zoomBy(factor) {
+  // move camera toward/away from target along its current direction
+  const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
+  const len = dir.length();
+  const newLen = THREE.MathUtils.clamp(len * factor, controls.minDistance, controls.maxDistance);
+  dir.setLength(newLen);
+  camera.position.copy(controls.target).add(dir);
+}
+document.getElementById('btnZoomIn').addEventListener('click', () => zoomBy(0.72));
+document.getElementById('btnZoomOut').addEventListener('click', () => zoomBy(1.38));
+document.getElementById('btnReset').addEventListener('click', () => {
+  camera.position.copy(cameraStart);
+  controls.target.set(0, 0, 0);
+  controls.update();
+});
+
+const btnPlay = document.getElementById('btnPlay');
+btnPlay.addEventListener('click', () => {
+  playing = !playing;
+  btnPlay.textContent = playing ? 'Pause animation' : 'Play animation';
+});
+
+const btnAuto = document.getElementById('btnAuto');
+btnAuto.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  btnAuto.textContent = `Auto-rotate: ${controls.autoRotate ? 'On' : 'Off'}`;
+});
+
+// hide HUD after inactivity? keep it simple: always visible.
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  updateAnimation(dt);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+window.__cube = { getMoveIndex: () => moveIndex, getPlaying: () => playing, getAnimState: () => !!moveAnim, getCameraDist: () => camera.position.distanceTo(controls.target) };
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
